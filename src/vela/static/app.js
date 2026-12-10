@@ -1,3 +1,4 @@
+(() => {
 "use strict";
 
 const $ = id => document.getElementById(id);
@@ -116,3 +117,5 @@ source.onmessage=event=>{
   state.charts.forEach(render);
   connection("Live",true);
 };
+
+})();
