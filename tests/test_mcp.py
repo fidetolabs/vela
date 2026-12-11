@@ -8,7 +8,7 @@ from mcp.client.stdio import stdio_client
 
 def test_actual_stdio_tools_and_sse():
     async def run():
-        params=StdioServerParameters(command=sys.executable,args=["-m","vela.server","--port","0"])
+        params=StdioServerParameters(command=sys.executable,args=["-m","vela.main","--port","0"])
         async with stdio_client(params) as (read,write):
             async with ClientSession(read,write) as session:
                 await session.initialize()
