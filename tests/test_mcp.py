@@ -6,14 +6,14 @@ import httpx
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-def test_actual_stdio_tools_and_sse():
+def test_actual_stdio_tools_and_sse(tmp_path):
     async def run():
         params=StdioServerParameters(command=sys.executable,args=["-m","vela.main","--port","0"])
         async with stdio_client(params) as (read,write):
             async with ClientSession(read,write) as session:
                 await session.initialize()
                 tools=await session.list_tools()
-                assert {t.name for t in tools.tools} == {"create_dashboard","create_chart","update_chart","add_series"}
+                assert {t.name for t in tools.tools} == {"create_dashboard","create_chart","update_chart","add_series","export_image"}
                 async def call(tool,args):
                     r=await session.call_tool(tool,args)
                     assert not r.isError,r.content
@@ -42,4 +42,14 @@ def test_actual_stdio_tools_and_sse():
                         s3=await read_state()
                         assert s3["revision"]==3
                         assert len(s3["charts"][0]["series"])==2
+                        image=await client.get(d["url"]+"/image.svg")
+                        assert image.status_code==200
+                        assert image.text.startswith("<svg")
+                    target=tmp_path/"chart.svg"
+                    export=await call("export_image",{"dashboard_id":d["dashboard_id"],"path":str(target)})
+                    assert export["path"]==str(target)
+                    assert export["bytes"]>500 and export["revision"]==3
+                    assert target.read_text().startswith("<svg")
+                    bad=await session.call_tool("export_image",{"dashboard_id":d["dashboard_id"],"path":str(tmp_path/"chart.png")})
+                    assert bad.isError
     asyncio.run(run())

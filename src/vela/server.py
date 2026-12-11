@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Literal
 
 from mcp.server.fastmcp import FastMCP
 from pydantic import BaseModel
 
+from .render import dashboard_svg
 from .state import Series, Store
 
 
@@ -16,6 +18,12 @@ class DashboardResult(BaseModel):
 
 class ChartResult(BaseModel):
     chart_id: str
+    revision: int
+
+
+class ExportResult(BaseModel):
+    path: str
+    bytes: int
     revision: int
 
 
@@ -43,5 +51,18 @@ def create_mcp(store: Store) -> FastMCP:
     def add_series(dashboard_id: str, chart_id: str, name: str, values: list[float | None]) -> ChartResult:
         """Add a uniquely named series using the chart's current labels."""
         return ChartResult(**store.add_series(dashboard_id, chart_id, name, values))
+
+    @mcp.tool()
+    def export_image(dashboard_id: str, path: str, chart_id: str | None = None) -> ExportResult:
+        """Write the dashboard (or one chart) to an .svg file for sending where a browser cannot be opened."""
+        target = Path(path).expanduser()
+        if target.suffix.lower() != ".svg":
+            raise ValueError("path must end in .svg")
+        if not target.parent.is_dir():
+            raise ValueError(f"No such directory: {target.parent}")
+        state = store.dashboard_state(dashboard_id)
+        drawing = dashboard_svg(state, chart_id)
+        written = target.write_text(drawing, encoding="utf-8")
+        return ExportResult(path=str(target), bytes=written, revision=state["revision"])
 
     return mcp

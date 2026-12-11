@@ -2,17 +2,24 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import Sequence
 from importlib.resources import files
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response, StreamingResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from .render import dashboard_svg
 from .state import Store
 
-def create_app(store: Store) -> FastAPI:
+DEFAULT_ALLOWED_HOSTS = ("localhost", "127.0.0.1")
+
+
+def create_app(store: Store, allowed_hosts: Sequence[str] = DEFAULT_ALLOWED_HOSTS) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
+    # Host guard, not an access control: it blocks DNS rebinding, so it must list every
+    # address Vela is reachable at. A port-less entry here also matches "host:port".
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(allowed_hosts))
 
     @app.middleware("http")
     async def secure_headers(request: Request, call_next):
@@ -52,6 +59,17 @@ def create_app(store: Store) -> FastAPI:
                 await asyncio.sleep(0.1)
 
         return StreamingResponse(stream(), media_type="text/event-stream", headers={"X-Accel-Buffering": "no"})
+
+    @app.get("/v/{token}/image.svg")
+    def image(token: str, chart: str | None = None):
+        state = store.snapshot(token)
+        if state is None:
+            raise HTTPException(404)
+        try:
+            drawing = dashboard_svg(state, chart)
+        except ValueError:
+            raise HTTPException(404) from None
+        return Response(drawing, media_type="image/svg+xml")
 
     @app.get("/static/{asset}")
     def static(asset: str):

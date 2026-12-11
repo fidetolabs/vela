@@ -55,6 +55,41 @@ To see the whole loop without an agent, run the end-to-end example, which drives
 uv run python examples/live_chart.py
 ```
 
+## Viewing from another device
+
+Vela serves `127.0.0.1` only, so the dashboard is invisible to your phone or a second
+laptop. To open it elsewhere, serve one private address — a Tailscale or VPN one — and the
+URL the agent returns carries it:
+
+```sh
+uv run vela --host 100.x.y.z --port 8765
+```
+
+The host guard accepts loopback plus that address and nothing else, and `0.0.0.0` is
+refused: it would expose the dashboard on every network the machine joins. The dashboard
+URL remains the only secret protecting the data, so share it like a password.
+
+## Images for chat
+
+Not every agent can open a browser, and a chat client cannot show a live page. Any
+dashboard also renders as a standalone SVG, drawn from the same state by the same geometry
+as the live page — no browser engine, no extra dependency:
+
+```
+GET /v/<token>/image.svg            whole dashboard
+GET /v/<token>/image.svg?chart=<id> one chart
+```
+
+The `export_image` tool writes the same drawing to a file the agent can attach:
+
+```json
+{"dashboard_id": "…", "path": "/tmp/portfolio.svg", "chart_id": null}
+```
+
+The image is a snapshot of the current revision, so it shows the numbers but not the
+motion. Convert it to PNG on the agent side if your chat client only previews raster
+images.
+
 ## Tools
 
 | Tool | Arguments | Description |
@@ -63,6 +98,7 @@ uv run python examples/live_chart.py
 | `create_chart` | `dashboard_id`, `title`, `kind` (`bar` \| `line`, default `bar`), `unit`, `labels`, `series` | Add a chart; returns `chart_id`, `revision`. |
 | `update_chart` | `dashboard_id`, `chart_id`, `labels`, `series` | Replace chart labels and series atomically. |
 | `add_series` | `dashboard_id`, `chart_id`, `name`, `values` | Add a series using the chart's current labels. |
+| `export_image` | `dashboard_id`, `path`, `chart_id` (optional) | Write the dashboard, or one chart, to an `.svg` file. |
 
 A series is `{"name": "one", "values": [1, 2, null]}`: a unique name and one finite value or `null` per label. Gaps must be `null`, not `0`. Every successful call bumps the dashboard `revision`, which the browser uses to apply updates in order.
 
@@ -80,7 +116,7 @@ The suite starts the actual MCP server over stdio and reads its SSE stream, so a
 
 The stdio MCP process hosts a local FastAPI server on `127.0.0.1`. Its browser interface only reads dashboard state. The chart data stays in memory and every dashboard has its own unguessable viewing URL. Keep that URL private; anyone with it and access to the machine can read the dashboard.
 
-Vela is local-only. Use a different port per running MCP client or pass `--port 0` for an available port. The dashboard expires when the MCP process exits. It is not a multi-user hosting service. There are no external scripts, browser write endpoints, or tools for arbitrary code execution.
+Vela is local by default and never reaches outwards. Use a different port per running MCP client or pass `--port 0` for an available port; use `--host` to serve one extra private address. The dashboard expires when the MCP process exits. It is not a multi-user hosting service. There are no external scripts, browser write endpoints, or tools for arbitrary code execution.
 
 ## License
 

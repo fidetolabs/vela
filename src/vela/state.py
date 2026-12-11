@@ -111,6 +111,11 @@ class Store:
             dashboard["revision"] += 1
             return {"chart_id": chart_id, "revision": dashboard["revision"]}
 
+    def dashboard_state(self, dashboard_id: str) -> dict:
+        """The agent side reads by id; viewers read by token through snapshot()."""
+        with self._lock:
+            return copy.deepcopy(self._dashboard(dashboard_id))
+
     def snapshot(self, token: str) -> dict | None:
         with self._lock:
             dashboard_id = self._tokens.get(token)
