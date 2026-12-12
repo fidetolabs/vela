@@ -27,6 +27,35 @@ function connection(text,live) {
 function animate(el, frames, options={}) {
   if (!reduced) el.animate(frames,{duration:550,easing:"cubic-bezier(.2,.8,.2,1)",...options});
 }
+function addLegend(legend,name,i){
+  const item=document.createElement("span");item.className="legend-item";
+  const symbol=svg("svg",{viewBox:"0 0 10 10",width:10,height:10});
+  symbol.setAttribute("class","swatch");
+  symbol.append(svg("rect",{width:10,height:10,rx:2,fill:colors[i]}));
+  item.append(symbol,document.createTextNode(name));legend.append(item);
+}
+function renderSpec(card, spec) {
+  const signature = JSON.stringify(spec);
+  if (card.signature === signature) return;
+  card.signature = signature;
+  const plot=card.plot;
+  plot.replaceChildren();
+  const drawn=new Map();
+  for(const m of spec.marks) {
+    const node=svg(m.tag,m.attrs,m.text??null);
+    if(m.title)node.append(svg("title",{},m.title));
+    plot.append(node);
+    const key=m.key, previous=key&&card.drawn?.get(key), current=JSON.stringify(m.attrs);
+    if(key)drawn.set(key,current);
+    if(m.animation==="draw"&&previous!==current&&!reduced){
+      const length=node.getTotalLength();
+      if(length>0)animate(node,[{strokeDasharray:length+" "+length,strokeDashoffset:length},{strokeDasharray:length+" "+length,strokeDashoffset:0}],{duration:620});
+    }else if(m.animation==="fade"&&previous!==current){
+      animate(node,[{opacity:0},{opacity:1}]);
+    }
+  }
+  card.drawn=drawn;
+}
 function render(chart) {
   let card=nodes.get(chart.id);
   if(!card){
@@ -42,6 +71,13 @@ function render(chart) {
   card.unit.textContent=chart.unit||" ";
   const plot=card.plot;
   plot.setAttribute("aria-label",chart.title+" ("+chart.kind+" chart)");
+  if(chart.plot){
+    plot.setAttribute("aria-label",chart.title+". "+chart.plot.description);
+    card.legend.replaceChildren();
+    if(chart.plot.legend)for(const [i,s] of chart.series.entries())addLegend(card.legend,s.name,i);
+    renderSpec(card,chart.plot);
+    return;
+  }
   plot.replaceChildren();
   card.legend.replaceChildren();
   chart.series.forEach((s,i)=>{

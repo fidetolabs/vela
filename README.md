@@ -95,12 +95,16 @@ images.
 | Tool | Arguments | Description |
 | --- | --- | --- |
 | `create_dashboard` | `title` | Create a dashboard; returns `dashboard_id`, `url`, `revision`. |
-| `create_chart` | `dashboard_id`, `title`, `kind` (`bar` \| `line`, default `bar`), `unit`, `labels`, `series` | Add a chart; returns `chart_id`, `revision`. |
+| `create_chart` | `dashboard_id`, `title`, `kind` (`bar` \| `line` \| `donut`, default `bar`), `unit`, `labels`, `series` | Add a chart; returns `chart_id`, `revision`. |
 | `update_chart` | `dashboard_id`, `chart_id`, `labels`, `series` | Replace chart labels and series atomically. |
 | `add_series` | `dashboard_id`, `chart_id`, `name`, `values` | Add a series using the chart's current labels. |
 | `export_image` | `dashboard_id`, `path`, `chart_id` (optional) | Write the dashboard, or one chart, to an `.svg` file. |
 
 A series is `{"name": "one", "values": [1, 2, null]}`: a unique name and one finite value or `null` per label. Gaps must be `null`, not `0`. Every successful call bumps the dashboard `revision`, which the browser uses to apply updates in order.
+
+A donut uses a single series of up to 12 nonnegative parts. Set `data: {"total": 65.3}`
+to hold its full circumference at a known total as components arrive. Missing slices
+stay unfilled; without a known total, the ring represents the values present.
 
 ## Development
 

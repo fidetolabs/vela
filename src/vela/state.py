@@ -3,9 +3,10 @@ from __future__ import annotations
 import copy
 import secrets
 from threading import RLock
-from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat
+
+from .chart_data import ChartData, ChartKind, validate_chart
 
 MAX_DASHBOARDS = 32
 MAX_CHARTS = 12
@@ -72,31 +73,37 @@ class Store:
             self._tokens[token] = dashboard_id
             return {"dashboard_id": dashboard_id, "url": f"{self.base_url}/v/{token}", "revision": 0}
 
-    def create_chart(self, dashboard_id: str, title: str, kind: Literal["bar", "line"] = "bar",
+    def create_chart(self, dashboard_id: str, title: str, kind: ChartKind = "bar",
                      unit: str = "", labels: list[str] | None = None,
-                     series: list[Series] | None = None) -> dict:
+                     series: list[Series] | None = None, data: ChartData | None = None) -> dict:
         title = self._text(title, "title")
         unit = self._text(unit, "unit", allow_empty=True)
-        if kind not in ("bar", "line"):
-            raise ValueError("Chart kind must be bar or line")
-        labels, data = self._data(labels or [], series or [])
+        labels, series_data = self._data(labels or [], series or [])
+        chart_data = validate_chart(kind, labels, series_data, data)
         with self._lock:
             dashboard = self._dashboard(dashboard_id)
             if len(dashboard["charts"]) >= MAX_CHARTS:
                 raise ValueError("Chart limit reached")
             chart_id = secrets.token_urlsafe(18)
             dashboard["charts"].append({"id": chart_id, "title": title, "kind": kind,
-                                         "unit": unit, "labels": labels, "series": data})
+                                         "unit": unit, "labels": labels, "series": series_data, "data": chart_data})
             dashboard["revision"] += 1
             return {"chart_id": chart_id, "revision": dashboard["revision"]}
 
-    def update_chart(self, dashboard_id: str, chart_id: str, labels: list[str],
-                     series: list[Series]) -> dict:
-        labels, data = self._data(labels, series)
+    def update_chart(self, dashboard_id: str, chart_id: str, labels: list[str] | None = None,
+                     series: list[Series] | None = None, data: ChartData | None = None) -> dict:
         with self._lock:
             dashboard = self._dashboard(dashboard_id)
             chart = self._chart(dashboard, chart_id)
-            chart["labels"], chart["series"] = labels, data
+            if labels is None:
+                labels = chart["labels"]
+            if series is None:
+                series = [Series.model_validate(s) for s in chart["series"]]
+            if data is None and chart["data"] is not None:
+                data = ChartData.model_validate(chart["data"])
+            labels, series_data = self._data(labels, series)
+            chart_data = validate_chart(chart["kind"], labels, series_data, data)
+            chart.update(labels=labels, series=series_data, data=chart_data)
             dashboard["revision"] += 1
             return {"chart_id": chart_id, "revision": dashboard["revision"]}
 
@@ -105,6 +112,8 @@ class Store:
         with self._lock:
             dashboard = self._dashboard(dashboard_id)
             chart = self._chart(dashboard, chart_id)
+            if chart["kind"] not in ("bar", "line"):
+                raise ValueError("add_series only supports bar and line charts")
             series = [Series.model_validate(s) for s in chart["series"]] + [Series(name=name, values=values)]
             _, data = self._data(chart["labels"], series)
             chart["series"] = data

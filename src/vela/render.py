@@ -134,12 +134,24 @@ def _card(chart: dict, y_offset: float) -> list[str]:
     if chart["unit"]:
         out.append(_tag("text", chart["unit"], x=PAD, y=50, fill=MUTED, font_size=12, font_family=FONT))
     out.append(f'<g transform="translate({PAD:.2f} {HEAD_H:.2f})">')
-    out.extend(_plot(chart))
+    # Import here because the shared plot module also uses this file's SVG style.
+    from .chart_plots import plot_spec
+
+    spec = plot_spec(chart)
+    if spec is None:
+        out.extend(_plot(chart))
+    else:
+        out.append(_tag("desc", spec["description"]))
+        for mark in spec["marks"]:
+            xml = _tag(mark["tag"], mark.get("text"), **mark["attrs"])
+            if "title" in mark and xml.endswith("/>"):
+                xml = xml[:-2] + ">" + _tag("title", mark["title"]) + f"</{mark['tag']}>"
+            out.append(xml)
     out.append("</g>")
 
     legend_y = HEAD_H + PLOT_H + 8
     x = PAD
-    for position, series in enumerate(chart["series"]):
+    for position, series in enumerate(chart["series"] if spec is None or spec["legend"] else []):
         name = short(series["name"], 24)
         out.append(_tag("rect", x=x, y=legend_y, width=9, height=9, rx=2,
                         fill=COLORS[position % len(COLORS)]))

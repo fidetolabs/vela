@@ -9,6 +9,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response, StreamingResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from .chart_plots import plot_spec
 from .render import dashboard_svg
 from .state import Store
 
@@ -50,6 +51,10 @@ def create_app(store: Store, allowed_hosts: Sequence[str] = DEFAULT_ALLOWED_HOST
                     return
                 if state["revision"] != revision:
                     revision = state["revision"]
+                    for chart in state["charts"]:
+                        spec = plot_spec(chart)
+                        if spec is not None:
+                            chart["plot"] = spec
                     yield f"id: {revision}\ndata: {json.dumps(state, allow_nan=False)}\n\n"
                     idle = 0
                 elif idle >= 150:
