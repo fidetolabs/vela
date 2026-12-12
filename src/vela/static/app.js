@@ -50,6 +50,10 @@ function renderSpec(card, spec) {
     if(m.animation==="draw"&&previous!==current&&!reduced){
       const length=node.getTotalLength();
       if(length>0)animate(node,[{strokeDasharray:length+" "+length,strokeDashoffset:length},{strokeDasharray:length+" "+length,strokeDashoffset:0}],{duration:620});
+    }else if((m.animation==="grow-up"||m.animation==="grow-down")&&previous!==current){
+      const origin=m.animation==="grow-up"?"bottom":"top";
+      animate(node,[{transform:"scaleY(.01)",transformOrigin:origin,transformBox:"fill-box"},
+                    {transform:"scaleY(1)",transformOrigin:origin,transformBox:"fill-box"}]);
     }else if(m.animation==="fade"&&previous!==current){
       animate(node,[{opacity:0},{opacity:1}]);
     }

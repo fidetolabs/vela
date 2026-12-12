@@ -6,7 +6,7 @@ from threading import RLock
 
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat
 
-from .chart_data import ChartData, ChartKind, validate_chart
+from .chart_data import ChartData, ChartKind, load_chart_data, validate_chart
 
 MAX_DASHBOARDS = 32
 MAX_CHARTS = 12
@@ -100,7 +100,7 @@ class Store:
             if series is None:
                 series = [Series.model_validate(s) for s in chart["series"]]
             if data is None and chart["data"] is not None:
-                data = ChartData.model_validate(chart["data"])
+                data = load_chart_data(chart["kind"], chart["data"])
             labels, series_data = self._data(labels, series)
             chart_data = validate_chart(chart["kind"], labels, series_data, data)
             chart.update(labels=labels, series=series_data, data=chart_data)
@@ -112,10 +112,11 @@ class Store:
         with self._lock:
             dashboard = self._dashboard(dashboard_id)
             chart = self._chart(dashboard, chart_id)
-            if chart["kind"] not in ("bar", "line"):
-                raise ValueError("add_series only supports bar and line charts")
+            if chart["kind"] not in ("bar", "line", "stacked_bar"):
+                raise ValueError("add_series only supports bar, line and stacked bar charts")
             series = [Series.model_validate(s) for s in chart["series"]] + [Series(name=name, values=values)]
             _, data = self._data(chart["labels"], series)
+            validate_chart(chart["kind"], chart["labels"], data, None)
             chart["series"] = data
             dashboard["revision"] += 1
             return {"chart_id": chart_id, "revision": dashboard["revision"]}

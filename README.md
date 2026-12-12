@@ -95,16 +95,31 @@ images.
 | Tool | Arguments | Description |
 | --- | --- | --- |
 | `create_dashboard` | `title` | Create a dashboard; returns `dashboard_id`, `url`, `revision`. |
-| `create_chart` | `dashboard_id`, `title`, `kind` (`bar` \| `line` \| `donut`, default `bar`), `unit`, `labels`, `series` | Add a chart; returns `chart_id`, `revision`. |
-| `update_chart` | `dashboard_id`, `chart_id`, `labels`, `series` | Replace chart labels and series atomically. |
-| `add_series` | `dashboard_id`, `chart_id`, `name`, `values` | Add a series using the chart's current labels. |
+| `create_chart` | `dashboard_id`, `title`, `kind`, `unit`, `labels`, `series`, `data` | Add a chart; returns `chart_id`, `revision`. Defaults to bar. |
+| `update_chart` | `dashboard_id`, `chart_id`, `labels`, `series`, `data` | Update chart data atomically; optional fields keep their values when omitted. |
+| `add_series` | `dashboard_id`, `chart_id`, `name`, `values` | Add a series to a bar, line or stacked bar chart using its current labels. |
 | `export_image` | `dashboard_id`, `path`, `chart_id` (optional) | Write the dashboard, or one chart, to an `.svg` file. |
 
-A series is `{"name": "one", "values": [1, 2, null]}`: a unique name and one finite value or `null` per label. Gaps must be `null`, not `0`. Every successful call bumps the dashboard `revision`, which the browser uses to apply updates in order.
+## Chart types
 
-A donut uses a single series of up to 12 nonnegative parts. Set `data: {"total": 65.3}`
-to hold its full circumference at a known total as components arrive. Missing slices
-stay unfilled; without a known total, the ring represents the values present.
+A series is `{"name":"one","values":[1,2,null]}`. Categorical charts expect the
+same number of values and labels. Use `null` for missing values rather than zero.
+Scatter, histogram and heatmap take typed `data` instead of `labels` and `series`.
+Create an empty chart first or pass data at creation. On update, omitted fields
+keep their current values.
+
+| `kind` | Data | Use |
+| --- | --- | --- |
+| `bar`, `line` | `labels` and one or more `series` | Compare categories or show ordered values. |
+| `donut` | Up to 12 `labels`, one nonnegative `series`, optional `data: {"total":65.3}` | Show composition. With a known total, unreported shares stay unfilled. Otherwise the ring represents the reported values. |
+| `scatter` | `data: {"points":[{"x":1.2,"y":4.6,"label":"A"}],"x_label":"Hours","y_label":"Score"}` | Compare two numeric variables, up to 500 points. Axis and point labels are optional. |
+| `histogram` | `data: {"observations":[1,2,2,3],"bins":8,"domain":[0,4]}` | Count up to 5,000 observations in 1–60 equal-width bins. Omit the domain to fit the data; set it to keep bins stable across updates. |
+| `heatmap` | `data: {"x_labels":["Mon","Tue"],"y_labels":["A","B"],"values":[[1,2],[null,4]]}` | Compare magnitudes in a labeled matrix of up to 24×24. Missing cells have a neutral color. |
+| `stacked_bar` | `labels` and one or more `series` | Compare parts across up to 60 categories. Positive and negative values stack separately. |
+| `waterfall` | `labels`, one `series` of changes, optional `data: {"total_indices":[0,3]}` | Show contributions to a running total. Zero-based total indices represent absolute values. A missing change stops the running total until the next absolute total. |
+
+The same geometry draws new chart types in the browser and in SVG exports.
+The browser animates arcs, bars, marks and cells on update; SVG exports are static.
 
 ## Development
 
