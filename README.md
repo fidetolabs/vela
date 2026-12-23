@@ -13,7 +13,7 @@ Vela lets an AI agent create and update live charts in a browser. The agent call
 ## Install
 
 ```sh
-git clone https://github.com/stlavocado/vela.git
+git clone https://github.com/fidetolabs/vela.git
 cd vela
 uv sync
 ```
