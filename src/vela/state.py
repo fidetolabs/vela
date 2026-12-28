@@ -25,7 +25,22 @@ class Store:
         self.base_url = base_url
         self._dashboards: dict[str, dict] = {}
         self._tokens: dict[str, str] = {}
+        # The reverse of _tokens. A chart's own address has to carry the
+        # viewing token, so the agent side -- which knows only dashboard ids --
+        # can be handed one without the viewer having to look it up.
+        self._viewing: dict[str, str] = {}
         self._lock = RLock()
+
+    def embed_handle(self, token: str, chart_id: str) -> str:
+        """Vela's own handle for ONE chart, embeddable on its own.
+
+        ``vela://host:port/v/<token>/c/<chart>`` -- the same address as the
+        browser route, under a scheme that says who drew it. An embedder maps
+        ``vela://`` to ``http://`` and frames it; nothing else in the handle is
+        meant to be read, and Vela is the only thing that mints one.
+        """
+        authority = self.base_url.split("://", 1)[-1]
+        return f"vela://{authority}/v/{token}/c/{chart_id}"
 
     @staticmethod
     def _text(value: str, field: str, allow_empty: bool = False) -> str:
@@ -71,6 +86,7 @@ class Store:
             token = secrets.token_urlsafe(32)
             self._dashboards[dashboard_id] = {"title": title, "revision": 0, "charts": []}
             self._tokens[token] = dashboard_id
+            self._viewing[dashboard_id] = token
             return {"dashboard_id": dashboard_id, "url": f"{self.base_url}/v/{token}", "revision": 0}
 
     def create_chart(self, dashboard_id: str, title: str, kind: ChartKind = "bar",
@@ -88,7 +104,8 @@ class Store:
             dashboard["charts"].append({"id": chart_id, "title": title, "kind": kind,
                                          "unit": unit, "labels": labels, "series": series_data, "data": chart_data})
             dashboard["revision"] += 1
-            return {"chart_id": chart_id, "revision": dashboard["revision"]}
+            return {"chart_id": chart_id, "revision": dashboard["revision"],
+                    "embed_url": self.embed_handle(self._viewing[dashboard_id], chart_id)}
 
     def update_chart(self, dashboard_id: str, chart_id: str, labels: list[str] | None = None,
                      series: list[Series] | None = None, data: ChartData | None = None) -> dict:
@@ -105,7 +122,8 @@ class Store:
             chart_data = validate_chart(chart["kind"], labels, series_data, data)
             chart.update(labels=labels, series=series_data, data=chart_data)
             dashboard["revision"] += 1
-            return {"chart_id": chart_id, "revision": dashboard["revision"]}
+            return {"chart_id": chart_id, "revision": dashboard["revision"],
+                    "embed_url": self.embed_handle(self._viewing[dashboard_id], chart_id)}
 
     def add_series(self, dashboard_id: str, chart_id: str, name: str,
                    values: list[float | None]) -> dict:
@@ -119,7 +137,8 @@ class Store:
             validate_chart(chart["kind"], chart["labels"], data, None)
             chart["series"] = data
             dashboard["revision"] += 1
-            return {"chart_id": chart_id, "revision": dashboard["revision"]}
+            return {"chart_id": chart_id, "revision": dashboard["revision"],
+                    "embed_url": self.embed_handle(self._viewing[dashboard_id], chart_id)}
 
     def dashboard_state(self, dashboard_id: str) -> dict:
         """The agent side reads by id; viewers read by token through snapshot()."""
@@ -130,3 +149,20 @@ class Store:
         with self._lock:
             dashboard_id = self._tokens.get(token)
             return copy.deepcopy(self._dashboards[dashboard_id]) if dashboard_id is not None else None
+
+    def chart_snapshot(self, token: str, chart_id: str) -> dict | None:
+        """One chart, as a whole dashboard state holding only it.
+
+        What an embed reads. The shape is the dashboard's own so the live page
+        draws an embedded chart with the same code -- and the same design -- as
+        it draws one on the full dashboard. ``None`` means the token or the
+        chart is not Vela's, and the caller answers 404 rather than an empty
+        frame.
+        """
+        state = self.snapshot(token)
+        if state is None:
+            return None
+        charts = [chart for chart in state["charts"] if chart["id"] == chart_id]
+        if not charts:
+            return None
+        return {**state, "charts": charts}

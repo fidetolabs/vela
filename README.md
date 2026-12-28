@@ -69,6 +69,39 @@ The host guard accepts loopback plus that address and nothing else, and `0.0.0.0
 refused: it would expose the dashboard on every network the machine joins. The dashboard
 URL remains the only secret protecting the data, so share it like a password.
 
+## Putting one chart in another screen
+
+A dashboard is something you open. **One chart is something another local screen puts inside
+itself** — a run view, a status board — and that is a different shape, so it has its own address:
+
+```
+GET /v/<token>/c/<chart_id>         the chart, on its own, with no dashboard chrome
+GET /v/<token>/c/<chart_id>/events  that chart's own SSE stream
+GET /v/<token>/c/<chart_id>/alive   is Vela still serving it? readable cross-origin
+```
+
+Every tool that touches a chart hands back `embed_url`, Vela's own handle for it:
+
+```
+vela://127.0.0.1:8765/v/<token>/c/<chart_id>
+```
+
+An embedder swaps `vela://` for `http://` and frames it. Three things are deliberate:
+
+- **Vela still draws it.** Same geometry, same colours, same animation, same code as the dashboard.
+  What the embed gives up is the *size*: the page fills whatever box it is given, because how big a
+  chart is belongs to the screen holding it and nothing else does.
+- **A chart may be framed, a dashboard may not.** `frame-ancestors` is `'none'` on the dashboard
+  page and this machine's own origins on an embed (`create_app(..., embed_frame_ancestors=[…])`
+  widens it if you must). Everything else about the policy — no inline script, no plugins — is
+  unchanged.
+- **`/alive` exists so an embedder can say *Vela is not running*** instead of showing a dead frame.
+  A frame cannot be asked across origins whether it loaded. The answer carries a revision number and
+  a yes, no chart data, which is why it is the one route with
+  `Access-Control-Allow-Origin`.
+
+The dashboard URL is still the only secret protecting the data, and a chart's handle contains it.
+
 ## Images for chat
 
 Not every agent can open a browser, and a chat client cannot show a live page. Any
@@ -95,9 +128,9 @@ images.
 | Tool | Arguments | Description |
 | --- | --- | --- |
 | `create_dashboard` | `title` | Create a dashboard; returns `dashboard_id`, `url`, `revision`. |
-| `create_chart` | `dashboard_id`, `title`, `kind`, `unit`, `labels`, `series`, `data` | Add a chart; returns `chart_id`, `revision`. Defaults to bar. |
-| `update_chart` | `dashboard_id`, `chart_id`, `labels`, `series`, `data` | Update chart data atomically; optional fields keep their values when omitted. |
-| `add_series` | `dashboard_id`, `chart_id`, `name`, `values` | Add a series to a bar, line or stacked bar chart using its current labels. |
+| `create_chart` | `dashboard_id`, `title`, `kind`, `unit`, `labels`, `series`, `data` | Add a chart; returns `chart_id`, `revision`, `embed_url`. Defaults to bar. |
+| `update_chart` | `dashboard_id`, `chart_id`, `labels`, `series`, `data` | Update chart data atomically; optional fields keep their values when omitted. Returns `embed_url` too. |
+| `add_series` | `dashboard_id`, `chart_id`, `name`, `values` | Add a series to a bar, line or stacked bar chart using its current labels. Returns `embed_url` too. |
 | `export_image` | `dashboard_id`, `path`, `chart_id` (optional) | Write the dashboard, or one chart, to an `.svg` file. |
 
 ## Chart types

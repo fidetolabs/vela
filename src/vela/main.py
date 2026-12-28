@@ -10,7 +10,7 @@ import uvicorn
 
 from .server import create_mcp
 from .state import Store
-from .web import DEFAULT_ALLOWED_HOSTS, create_app
+from .web import DEFAULT_ALLOWED_HOSTS, EMBED_FRAME_ANCESTORS, create_app
 
 
 def main():
@@ -41,7 +41,11 @@ def main():
             print(f"Vela is serving on http://{host}:{port}, reachable by anything that can route "
                   f"to {host}. A dashboard URL is the only secret protecting it.", file=sys.stderr)
         store = Store(f"http://{host}:{port}")
-        app = create_app(store, allowed_hosts=[*DEFAULT_ALLOWED_HOSTS, host])
+        # A chart may be framed from a screen on the same machine -- which is
+        # the address Vela was told to serve on, whatever that is. Nothing
+        # wider: the dashboard page itself is still framed by nobody.
+        app = create_app(store, allowed_hosts=[*DEFAULT_ALLOWED_HOSTS, host],
+                         embed_frame_ancestors=[*EMBED_FRAME_ANCESTORS, f"http://{host}:*"])
         server = uvicorn.Server(uvicorn.Config(app, log_level="warning", access_log=False))
         web_thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
         web_thread.start()

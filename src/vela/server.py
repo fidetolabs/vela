@@ -19,6 +19,10 @@ class DashboardResult(BaseModel):
 class ChartResult(BaseModel):
     chart_id: str
     revision: int
+    #: Vela's own handle for this one chart, embeddable on its own:
+    #: ``vela://host:port/v/<token>/c/<chart>``. A screen that wants to show a
+    #: finished chart frames this rather than redrawing the numbers.
+    embed_url: str
 
 
 class ExportResult(BaseModel):

@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vela • chart</title><link rel="stylesheet" href="/static/style.css"></head>
+<!-- ONE chart, drawn by Vela, shaped to be put inside somebody else's screen.
+     No dashboard chrome and no size of its own: the page fills the box the
+     embedder gives it. The drawing, the colours and the animation are the same
+     code as the full dashboard -- Vela still owns how a chart looks. -->
+<body class="embed"><header hidden></header>
+<main><div class="capline"><h1 id="title">Connecting…</h1><span id="revision">Waiting for data</span><div id="connection" role="status"><i></i> Connecting</div></div>
+<div id="charts" aria-live="polite"><p id="empty">Waiting for the agent to create a chart…</p></div></main>
+<footer hidden></footer>
+<script src="/static/app.js"></script></body></html>
