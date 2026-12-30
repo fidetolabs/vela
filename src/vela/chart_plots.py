@@ -315,9 +315,87 @@ def _waterfall(chart: dict) -> tuple[list[dict], str]:
     return out, "Waterfall chart. " + "; ".join(f"{labels[i]}: {fmt(v)}, running total {fmt(end)}"
                                                for i, _, end, v, _ in segments)
 
+def _surface(chart: dict) -> tuple[list[dict], str]:
+    """A function of two numbers, as a surface. SVG, no third dimension needed.
+
+    The projection is fixed and isometric on purpose. A rotatable 3-D view
+    needs a camera, a pointer and a renderer, and buys an argument about which
+    angle the reader was looking from; one stated angle is a picture everybody
+    can compare -- and it exports to an image identically, which a WebGL canvas
+    does not.
+
+    Quads are painted **back to front** (the painter's algorithm) so the near
+    ridge hides the far valley, and shaded by height, so the shape reads even
+    where the wireframe crosses itself.
+    """
+    data = chart.get("data") or {}
+    xs, ys, zs = data.get("x", []), data.get("y", []), data.get("z", [])
+    if len(xs) < 2 or len(ys) < 2:
+        return _blank("Surface. Waiting for a grid.")
+    numeric = [v for row in zs for v in row if v is not None]
+    if not numeric:
+        return _blank("Surface. The grid has no numeric cell.")
+    low, high = min(numeric), max(numeric)
+    span = (high - low) or 1.0
+
+    # One stated camera. Width leans right, depth leans back and up.
+    cx, cy = PLOT_W / 2 - 10, 214
+    wide, deep, tall = 300.0, 142.0, 150.0
+
+    def at(i: int, j: int, value: float) -> tuple[float, float]:
+        u = (i / (len(xs) - 1)) - 0.5
+        v = (j / (len(ys) - 1)) - 0.5
+        h = (value - low) / span
+        return (cx + (u - v) * wide / 2 * 1.08,
+                cy + (u + v) * deep / 2 - h * tall)
+
+    out: list[dict] = []
+    # The floor, so a reader can see where the surface sits even where it dips.
+    corners = [at(0, 0, low), at(len(xs) - 1, 0, low),
+               at(len(xs) - 1, len(ys) - 1, low), at(0, len(ys) - 1, low)]
+    out.append(mark("path", d="M " + " L ".join(f"{x:.2f} {y:.2f}" for x, y in corners) + " Z",
+                    fill="none", stroke=BORDER, stroke_dasharray="3 4"))
+
+    # Back to front: the far corner of the grid is drawn first.
+    quads = []
+    for j in range(len(ys) - 1):
+        for i in range(len(xs) - 1):
+            cell = [zs[j][i], zs[j][i + 1], zs[j + 1][i + 1], zs[j + 1][i]]
+            if any(v is None for v in cell):
+                continue
+            points = [at(i, j, cell[0]), at(i + 1, j, cell[1]),
+                      at(i + 1, j + 1, cell[2]), at(i, j + 1, cell[3])]
+            mid = sum(cell) / 4
+            quads.append((i + j, points, mid, i, j))
+    for _, points, mid, i, j in sorted(quads, key=lambda q: q[0]):
+        shade = _heat_color((mid - low) / span)
+        out.append(mark("path",
+                        d="M " + " L ".join(f"{x:.2f} {y:.2f}" for x, y in points) + " Z",
+                        fill=shade, fill_opacity=0.88, stroke="#0d1111", stroke_width=0.6,
+                        title=f"{fmt(xs[i])} / {fmt(ys[j])}: {fmt(mid)}",
+                        animation="fade", key=f"quad:{j}:{i}"))
+
+    # The three axes, named by whatever the caller called them.
+    # Each axis says its own range. A labelled axis with no numbers on it tells
+    # a reader which knob they are looking along and nothing about how far.
+    axis = [(at(0, 0, low), at(len(xs) - 1, 0, low), data.get("x_label") or "x", xs),
+            (at(0, 0, low), at(0, len(ys) - 1, low), data.get("y_label") or "y", ys)]
+    for start, end, label, values in axis:
+        out.append(mark("line", x1=start[0], y1=start[1], x2=end[0], y2=end[1], stroke=ZERO))
+        out.append(text_mark(short(label, 26), end[0], end[1] + 18, fill=AXIS,
+                             anchor="middle"))
+        out.append(text_mark(f"{fmt(values[0])} … {fmt(values[-1])}", end[0], end[1] + 33,
+                             fill=MUTED, anchor="middle"))
+    out.append(text_mark(f"{data.get('z_label') or 'z'}  {fmt(low)} … {fmt(high)}",
+                         LEFT - 34, 26, fill=AXIS))
+    out.append(text_mark(f"{len(xs)} x {len(ys)} grid", LEFT - 34, 43, fill=MUTED))
+    return out, (f"Surface over {len(xs)} by {len(ys)} points. "
+                 f"{data.get('z_label') or 'z'} runs from {fmt(low)} to {fmt(high)}.")
+
 def plot_spec(chart: dict) -> dict | None:
     plots = {"donut": _donut, "scatter": _scatter, "histogram": _histogram,
-             "heatmap": _heatmap, "stacked_bar": _stacked, "waterfall": _waterfall}
+             "heatmap": _heatmap, "stacked_bar": _stacked, "waterfall": _waterfall,
+             "surface": _surface}
     draw = plots.get(chart["kind"])
     if draw is None:
         return None

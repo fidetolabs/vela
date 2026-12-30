@@ -43,7 +43,7 @@ def create_mcp(store: Store) -> FastMCP:
     def create_chart(dashboard_id: str, title: str, kind: ChartKind = "bar",
                      unit: str = "", labels: list[str] | None = None,
                      series: list[Series] | None = None, data: ChartData | None = None) -> ChartResult:
-        """Create a live chart. Use labels and series for bar, line, stacked_bar, waterfall or donut. Scatter uses data.points; histogram uses data.observations and data.bins; heatmap uses data.x_labels, data.y_labels and data.values. A donut can set data.total; a waterfall can set data.total_indices."""
+        """Create a live chart. Use labels and series for bar, line, stacked_bar, waterfall or donut. Scatter uses data.points; histogram uses data.observations and data.bins; heatmap uses data.x_labels, data.y_labels and data.values; surface uses data.x, data.y and data.z (one row per y) for a function of two numbers drawn as a shaded surface. A donut can set data.total; a waterfall can set data.total_indices."""
         return ChartResult(**store.create_chart(dashboard_id, title, kind, unit, labels, series, data))
 
     @mcp.tool()

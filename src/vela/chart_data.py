@@ -5,7 +5,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, model_validator
 
-ChartKind = Literal["bar", "line", "donut", "scatter", "histogram", "heatmap", "stacked_bar", "waterfall"]
+ChartKind = Literal["bar", "line", "donut", "scatter", "histogram", "heatmap", "stacked_bar",
+                    "waterfall", "surface"]
 MAX_MAGNITUDE = 1e100
 MAX_SCATTER_POINTS = 500
 MAX_OBSERVATIONS = 5000
@@ -65,14 +66,48 @@ class HeatmapData(Input):
         return self
 
 
+class SurfaceData(Input):
+    """A function of two numbers, drawn as a surface.
+
+    A heatmap already shows a grid of values, and for reading ONE cell it is
+    better -- a reader can point at a row and a column. A surface answers the
+    other question: what is the SHAPE. A valley with a flat floor and a cliff
+    on one side is a sentence about how an answer responds to two knobs, and no
+    grid of squares says it.
+
+    `z[j][i]` is the value at `x[i]`, `y[j]`, same row-major order as the
+    heatmap so one caller can draw both from the same matrix. A missing cell is
+    `null`, never zero: a hole in the surface is honest, a floor at zero is a
+    claim nobody made.
+    """
+
+    x: list[Number] = Field(max_length=MAX_GRID)
+    y: list[Number] = Field(max_length=MAX_GRID)
+    z: list[MatrixRow] = Field(max_length=MAX_GRID)
+    x_label: Text = ""
+    y_label: Text = ""
+    z_label: Text = ""
+
+    @model_validator(mode="after")
+    def validate_grid(self):
+        if len(self.x) < 2 or len(self.y) < 2:
+            raise ValueError("A surface needs at least two values on each axis")
+        if len(self.z) != len(self.y) or any(len(row) != len(self.x) for row in self.z):
+            raise ValueError("A surface needs one z row per y and one z cell per x")
+        if sorted(self.x) != self.x or sorted(self.y) != self.y:
+            raise ValueError("A surface's x and y must increase")
+        return self
+
+
 class WaterfallData(Input):
     total_indices: list[Annotated[int, Field(ge=0, strict=True)]] = Field(default_factory=list, max_length=MAX_CATEGORIES)
 
 
-ChartData = DonutData | ScatterData | HistogramData | HeatmapData | WaterfallData
+ChartData = (DonutData | ScatterData | HistogramData | HeatmapData | WaterfallData
+             | SurfaceData)
 DATA_TYPE = {
     "donut": DonutData, "scatter": ScatterData, "histogram": HistogramData,
-    "heatmap": HeatmapData, "waterfall": WaterfallData,
+    "heatmap": HeatmapData, "waterfall": WaterfallData, "surface": SurfaceData,
 }
 CATEGORICAL = {"bar", "line", "donut", "stacked_bar", "waterfall"}
 ALLOWED_KINDS = CATEGORICAL | DATA_TYPE.keys()
